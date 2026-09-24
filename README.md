@@ -36,6 +36,26 @@ Es pot copiar sencera (250 MB) a qualsevol ordinador amb Windows de 64 bits.
 - Les transcripcions es desen a `dades\`, al costat de l'executable.
 - Per tornar-lo a construir després de canviar el codi: `construir_exe.bat`.
 
+### Si l'executable no funciona en un altre ordinador
+
+En engegar, la finestra mostra una llista de comprovacions ([ OK ] / [ERROR]), que també
+es desa a `dadesegistre.log`. Causes habituals:
+
+- **S'ha copiat només `Transcriptor.exe`**: cal copiar la carpeta `Transcriptor` sencera,
+  amb la subcarpeta `_internal`. El més segur és descomprimir `Transcriptor.zip`.
+- **«Windows ha protegit l'ordinador» (SmartScreen)**: l'executable no està signat.
+  Fes clic a *Més informació* → *Executa igualment*. Si l'antivirus l'elimina, cal
+  afegir-hi una excepció.
+- **Sembla que no fa res a la primera transcripció**: està descarregant el model (3 GB).
+  La pantalla mostra el progrés. Si la xarxa té proxy o bloqueja huggingface.co, copia la
+  carpeta `%USERPROFILE%\.cache\huggingface` d'un ordinador on ja funcioni.
+- **Poca memòria**: amb menys de 8 GB de RAM, tanca altres programes abans de transcriure.
+- **Carpeta sense permís d'escriptura** (per exemple, `C:\Program Files`): posa la
+  carpeta a Documents o a l'Escriptori.
+
+No cal instal·lar cap dependència: el paquet ja inclou Python i les biblioteques de
+Visual C++.
+
 ## Instal·lació des del codi (Windows)
 
 1. Instal·la Python 3.12 (https://www.python.org) si no el tens.
