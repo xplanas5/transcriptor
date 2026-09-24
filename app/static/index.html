@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="ca">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcriptor català</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect width='24' height='24' rx='6' fill='%23b4262a'/><path d='M7 10v4M10 7v10M13 9v6M16 11v2' stroke='white' stroke-width='2' stroke-linecap='round'/></svg>">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" class="logo" aria-hidden="true"><rect width="24" height="24" rx="6"/><path d="M7 10v4M10 7v10M13 9v6M16 11v2"/></svg>
+      <div>
+        <div class="brand-name">Transcriptor català</div>
+        <div class="brand-sub">Models de parla i text del projecte Aina · BSC</div>
+      </div>
+    </div>
+    <button class="btn ghost" id="btn-settings" title="Configuració">
+      <svg viewBox="0 0 24 24" class="icon"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
+      <span>Configuració</span>
+    </button>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <button class="btn primary block" id="btn-new">+ Nova transcripció</button>
+      <div class="sidebar-title">Transcripcions</div>
+      <ul id="job-list" class="job-list"></ul>
+      <p id="job-list-empty" class="muted small pad">Encara no hi ha cap transcripció.</p>
+    </aside>
+
+    <main class="main">
+      <!-- Nova transcripció -->
+      <section id="view-new" class="view">
+        <h1>Nova transcripció</h1>
+        <p class="muted">Puja un fitxer d'àudio o vídeo en català (MP3, WAV, M4A, OGG, MP4...). La transcripció es fa en aquest ordinador i cap fitxer no surt de l'equip.</p>
+        <form id="form-new" class="card">
+          <label id="dropzone" class="dropzone">
+            <input type="file" id="file-input" accept="audio/*,video/*" hidden>
+            <svg viewBox="0 0 24 24" class="icon big"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
+            <div id="drop-text"><strong>Arrossega el fitxer aquí</strong> o fes clic per triar-lo</div>
+          </label>
+          <div class="field">
+            <label for="in-title">Títol</label>
+            <input id="in-title" type="text" placeholder="Per exemple: Claustre de 24 de setembre">
+          </div>
+          <div class="field">
+            <label for="in-prompt">Vocabulari i context <span class="muted">(opcional)</span></label>
+            <textarea id="in-prompt" rows="3" placeholder="Noms propis, sigles o termes tècnics que apareixen a l'àudio. Ajuda el model a escriure'ls bé. Ex.: Reunió de claustre amb la Marta Puig i en Jordi Vila sobre el PEC i la LOMLOE."></textarea>
+          </div>
+          <div class="form-actions">
+            <button class="btn primary" type="submit" id="btn-submit" disabled>Transcriure</button>
+            <span id="upload-status" class="muted small"></span>
+          </div>
+        </form>
+      </section>
+
+      <!-- Detall d'una transcripció -->
+      <section id="view-job" class="view" hidden>
+        <div class="job-head">
+          <div class="job-head-main">
+            <input id="job-title" class="title-input" type="text" aria-label="Títol">
+            <div id="job-meta" class="muted small"></div>
+          </div>
+          <button class="btn ghost danger" id="btn-delete">Elimina</button>
+        </div>
+
+        <div id="job-progress" class="card progress-card" hidden>
+          <div class="progress-row">
+            <div id="progress-msg">En cua</div>
+            <div class="progress-actions">
+              <button class="btn small" id="btn-cancel">Cancel·la</button>
+              <button class="btn small" id="btn-retry" hidden>Torna-ho a provar</button>
+            </div>
+          </div>
+          <div class="progress"><div id="progress-bar"></div></div>
+          <div id="progress-error" class="error small" hidden></div>
+        </div>
+
+        <div id="job-body" hidden>
+          <audio id="player" controls preload="metadata"></audio>
+
+          <nav class="tabs" role="tablist">
+            <button class="tab active" data-tab="transcripcio">Transcripció</button>
+            <button class="tab" data-tab="estructura">Text estructurat</button>
+            <button class="tab" data-tab="exportar">Exportar</button>
+          </nav>
+
+          <!-- Pestanya transcripció -->
+          <div class="tab-panel" data-panel="transcripcio">
+            <div class="toolbar">
+              <input id="search" type="search" placeholder="Cerca al text...">
+              <label class="check"><input type="checkbox" id="chk-follow" checked> Segueix la reproducció</label>
+              <label class="check"><input type="checkbox" id="chk-lowconf" checked> Marca fragments dubtosos</label>
+              <span class="spacer"></span>
+              <span id="save-state" class="muted small"></span>
+              <button class="btn primary small" id="btn-save" disabled>Desa els canvis</button>
+            </div>
+            <p class="muted small hint">Fes clic a la marca de temps per escoltar el fragment. Pots corregir el text directament i assignar parlants. Dreceres: <kbd>Ctrl</kbd>+<kbd>S</kbd> desa · <kbd>Ctrl</kbd>+<kbd>Espai</kbd> reprodueix/atura.</p>
+            <datalist id="speakers"></datalist>
+            <div id="segments" class="segments"></div>
+          </div>
+
+          <!-- Pestanya text estructurat -->
+          <div class="tab-panel" data-panel="estructura" hidden>
+            <div id="modes" class="modes"></div>
+            <div id="custom-box" class="field" hidden>
+              <label for="in-instruction">Indicacions</label>
+              <textarea id="in-instruction" rows="3"></textarea>
+            </div>
+            <div class="toolbar">
+              <button class="btn primary" id="btn-generate">Genera</button>
+              <span id="structure-msg" class="muted small"></span>
+              <span class="spacer"></span>
+              <button class="btn small" id="btn-edit-structure" hidden>Edita</button>
+              <button class="btn small primary" id="btn-save-structure" hidden>Desa</button>
+              <button class="btn small" data-sexport="docx" hidden>Word</button>
+              <button class="btn small" data-sexport="md" hidden>Markdown</button>
+              <button class="btn small" id="btn-copy" hidden>Copia</button>
+            </div>
+            <div id="structure-progress" class="progress" hidden><div></div></div>
+            <div id="structure-error" class="error small" hidden></div>
+            <article id="structure-view" class="doc card" hidden></article>
+            <textarea id="structure-edit" class="doc-edit" hidden></textarea>
+          </div>
+
+          <!-- Pestanya exportar -->
+          <div class="tab-panel" data-panel="exportar" hidden>
+            <div class="card">
+              <h3>Transcripció completa</h3>
+              <label class="check"><input type="checkbox" id="chk-ts"> Inclou marques de temps (Word, TXT i Markdown)</label>
+              <div class="export-grid">
+                <button class="export" data-export="docx"><b>Word</b><span>.docx</span></button>
+                <button class="export" data-export="txt"><b>Text</b><span>.txt</span></button>
+                <button class="export" data-export="md"><b>Markdown</b><span>.md</span></button>
+                <button class="export" data-export="srt"><b>Subtítols</b><span>.srt</span></button>
+                <button class="export" data-export="vtt"><b>Subtítols web</b><span>.vtt</span></button>
+                <button class="export" data-export="json"><b>Dades</b><span>.json (amb temps per paraula)</span></button>
+              </div>
+            </div>
+            <p class="muted small">Els textos estructurats s'exporten des de la pestanya «Text estructurat».</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Configuració -->
+  <dialog id="dlg-settings">
+    <form method="dialog" id="form-settings">
+      <h2>Configuració</h2>
+      <h3>Reconeixement de parla</h3>
+      <div class="field">
+        <label for="s-asr_model">Model</label>
+        <select id="s-asr_model"></select>
+      </div>
+      <div class="grid2">
+        <div class="field"><label for="s-device">Dispositiu</label>
+          <select id="s-device"><option value="auto">Automàtic</option><option value="cpu">CPU</option><option value="cuda">GPU NVIDIA (CUDA)</option></select></div>
+        <div class="field"><label for="s-compute_type">Precisió</label>
+          <select id="s-compute_type"><option value="auto">Automàtica</option><option value="int8">int8 (CPU, ràpid)</option><option value="float32">float32</option><option value="float16">float16 (GPU)</option><option value="int8_float16">int8_float16 (GPU)</option></select></div>
+        <div class="field"><label for="s-cpu_threads">Fils de CPU (0 = auto)</label><input id="s-cpu_threads" type="number" min="0" max="64"></div>
+        <div class="field"><label for="s-beam_size">Amplada de feix (1 = ràpid, 5 = precís)</label><input id="s-beam_size" type="number" min="1" max="10"></div>
+      </div>
+      <label class="check"><input type="checkbox" id="s-vad"> Filtra els silencis (VAD) — recomanat</label>
+
+      <h3>Model de llenguatge per estructurar el text</h3>
+      <p class="muted small">Qualsevol servidor compatible amb l'API d'OpenAI. Per defecte, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> amb Salamandra 7B Instruct (BSC). Instal·la Ollama i executa: <code>ollama pull hf.co/mradermacher/salamandra-7b-instruct-2606-GGUF:Q4_K_M</code></p>
+      <div class="field"><label for="s-llm_base_url">URL del servidor</label><input id="s-llm_base_url" type="text"></div>
+      <div class="field"><label for="s-llm_model">Model</label><input id="s-llm_model" type="text" list="llm-models"><datalist id="llm-models"></datalist></div>
+      <div class="grid2">
+        <div class="field"><label for="s-llm_api_key">Clau d'API (si cal)</label><input id="s-llm_api_key" type="password" autocomplete="off"></div>
+        <div class="field"><label for="s-llm_chunk_chars">Mida dels fragments (caràcters)</label><input id="s-llm_chunk_chars" type="number" min="1000" step="500"></div>
+      </div>
+      <div class="toolbar">
+        <button type="button" class="btn small" id="btn-llm-check">Comprova la connexió</button>
+        <span id="llm-check" class="small"></span>
+      </div>
+      <div class="dialog-actions">
+        <button class="btn" value="cancel" formnovalidate>Tanca</button>
+        <button class="btn primary" id="btn-settings-save" value="save">Desa</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" hidden></div>
+  <script src="app.js"></script>
+</body>
+</html>
