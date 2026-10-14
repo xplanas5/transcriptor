@@ -2,6 +2,7 @@
 import io
 import json
 import re
+from datetime import datetime
 
 
 def fmt_time(seconds: float) -> str:
@@ -66,6 +67,15 @@ def to_vtt(segments: list[dict]) -> str:
 def to_txt(segments: list[dict], timestamps: bool) -> str:
     from .structure import plain_text
     return plain_text(segments, timestamps) + "\n"
+
+
+def job_meta(job: dict, transcript: dict) -> list[str]:
+    created = datetime.fromtimestamp(job["created"]).strftime("%d/%m/%Y %H:%M")
+    return [
+        f"Fitxer: {job['filename']}",
+        f"Durada: {fmt_time(transcript['duration'])}  ·  Data: {created}",
+        f"Transcripció automàtica amb {transcript['model']} (projecte Aina, BSC)",
+    ]
 
 
 def to_json(job: dict, transcript: dict) -> str:

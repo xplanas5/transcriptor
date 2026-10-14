@@ -73,6 +73,20 @@ Visual C++.
    compatible amb l'API d'OpenAI (LM Studio, vLLM, un servidor del centre...) canviant
    l'URL, el model i la clau.
 
+### Notion (opcional)
+
+Cada transcripció es pot desar com a pàgina nova dins d'una pàgina de Notion (que fa de carpeta),
+automàticament en acabar o amb el botó **Envia a Notion** (pestanya Exportar, i també per als
+textos estructurats). La connexió es fa amb el servidor MCP oficial de Notion: no cal crear
+cap integració ni token.
+
+1. A **Configuració › Notion**, prem **Connecta amb Notion**, inicia sessió i dona accés a les pàgines.
+2. Navega fins a la pàgina de destinació (cerca, pàgines recents o subpàgines) i prem **Desa-les aquí**.
+   Això activa també el desat automàtic, que es pot desmarcar.
+
+La sessió es desa a `dades/notion.json`. Només aquesta opció envia dades fora de l'ordinador
+(el text, mai l'àudio).
+
 ## Rendiment
 
 Mesurat en un portàtil Intel Core i3-1215U amb 8 GB de RAM i sense GPU:
@@ -95,6 +109,7 @@ app/
   asr.py        transcripció amb faster-whisper
   structure.py  paràgrafs i formats amb LLM
   export.py     TXT, SRT, VTT, JSON, DOCX
+  notion.py     enviament de pàgines a Notion
   static/       interfície web
 dades/          transcripcions, àudios i configuració (es crea automàticament)
 ```

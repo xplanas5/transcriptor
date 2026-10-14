@@ -18,7 +18,7 @@ const state = {
   structurePoll: null,
 };
 
-const STATUS = { en_cua: "En cua", processant: "Processant", completat: "Completat", error: "Error", "cancel·lat": "Cancel·lat" };
+const STATUS = { en_cua: "En cua", processant: "Processant", completat: "Completat", error: "Error", "cancel·lat": "Cancel·lat", pausat: "En pausa" };
 
 // --- Utilitats -----------------------------------------------------------------
 
@@ -107,7 +107,8 @@ function download(url) {
 async function loadJobs() {
   state.jobs = await api("/api/jobs");
   renderJobList();
-  const active = state.jobs.some(j => j.status === "en_cua" || j.status === "processant");
+  const active = state.jobs.some(j => j.status === "en_cua" || j.status === "processant"
+    || Object.values(j.notion || {}).some(n => n.status === "enviant"));
   clearTimeout(state.pollTimer);
   if (active) state.pollTimer = setTimeout(refreshLoop, 2000);
 }
@@ -116,7 +117,8 @@ async function refreshLoop() {
   await loadJobs();
   if (state.currentId) {
     const j = state.jobs.find(x => x.id === state.currentId);
-    if (j && (j.status !== state.job?.status || j.status === "processant" || j.status === "en_cua")) {
+    const notionChanged = JSON.stringify(j?.notion || {}) !== JSON.stringify(state.job?.notion || {});
+    if (j && (notionChanged || j.status !== state.job?.status || j.status === "processant" || j.status === "en_cua")) {
       await openJob(state.currentId, { keepTab: true });
     }
   }
@@ -128,8 +130,8 @@ function renderJobList() {
   ul.innerHTML = state.jobs.map(j => {
     const meta = j.status === "completat" && j.duration
       ? `${fmtTime(j.duration)} · ${fmtDate(j.created)}`
-      : `${STATUS[j.status] || j.status}${j.status === "processant" ? " · " + Math.round(j.progress * 100) + "%" : ""}`;
-    const bar = j.status === "processant" ? `<div class="mini-progress"><div style="width:${j.progress * 100}%"></div></div>` : "";
+      : `${STATUS[j.status] || j.status}${(j.status === "processant" || j.status === "pausat") && j.progress ? " · " + Math.round(j.progress * 100) + "%" : ""}`;
+    const bar = j.status === "processant" || j.status === "pausat" ? `<div class="mini-progress"><div style="width:${j.progress * 100}%"></div></div>` : "";
     return `<li data-id="${j.id}" class="${j.id === state.currentId ? "active" : ""}" title="${esc(j.filename)}">
       <div class="jl-title">${esc(j.title)}</div>
       <div class="jl-meta"><span class="dot ${j.status === "cancel·lat" ? "" : j.status}"></span>${meta}</div>${bar}</li>`;
@@ -223,6 +225,7 @@ async function openJob(id, { keepTab = false } = {}) {
   $("#job-meta").innerHTML = meta.join(" · ");
 
   const done = job.status === "completat";
+  renderNotion();
   $("#job-progress").hidden = done;
   $("#job-body").hidden = !done;
   if (!done) {
@@ -231,8 +234,11 @@ async function openJob(id, { keepTab = false } = {}) {
     bar.style.width = `${(job.progress || 0) * 100}%`;
     bar.parentElement.classList.toggle("indeterminate", job.status === "en_cua" || (job.status === "processant" && !job.progress));
     const failed = job.status === "error" || job.status === "cancel·lat";
+    const paused = job.status === "pausat";
     $("#btn-cancel").hidden = failed;
     $("#btn-retry").hidden = !failed;
+    $("#btn-pause").hidden = failed || paused;
+    $("#btn-resume").hidden = !paused;
     $("#progress-error").hidden = !job.error;
     $("#progress-error").textContent = job.error || "";
     if (failed) bar.parentElement.classList.remove("indeterminate");
@@ -271,6 +277,16 @@ $("#btn-cancel").addEventListener("click", async () => {
   await api(`/api/jobs/${state.currentId}/cancel`, { method: "POST" });
   toast("S'està cancel·lant...");
   loadJobs();
+});
+$("#btn-pause").addEventListener("click", async () => {
+  await api(`/api/jobs/${state.currentId}/pause`, { method: "POST" });
+  toast("S'està posant en pausa... La feina feta es conserva.");
+  loadJobs();
+});
+$("#btn-resume").addEventListener("click", async () => {
+  await api(`/api/jobs/${state.currentId}/resume`, { method: "POST" });
+  await loadJobs();
+  openJob(state.currentId, { keepTab: true });
 });
 $("#btn-retry").addEventListener("click", async () => {
   await api(`/api/jobs/${state.currentId}/retry`, { method: "POST" });
@@ -463,6 +479,8 @@ async function loadStructure() {
   $("#btn-save-structure").hidden = true;
   $("#btn-copy").hidden = !hasContent;
   $$("[data-sexport]").forEach(b => (b.hidden = !hasContent));
+  $("#btn-snotion").hidden = !hasContent;
+  renderNotion();
 
   if (running) {
     state.structurePoll = setTimeout(async () => {
@@ -518,9 +536,45 @@ $$("[data-export]").forEach(b => b.addEventListener("click", async () => {
   download(`/api/jobs/${state.currentId}/export?fmt=${b.dataset.export}&timestamps=${$("#chk-ts").checked}`);
 }));
 
+// --- Notion ------------------------------------------------------------------------------------
+
+function notionHtml(n) {
+  if (!n) return "";
+  if (n.status === "enviant") return '<span class="muted">Enviant a Notion...</span>';
+  if (n.status === "error") return `<span class="error">${esc(n.error || "Error")}</span>`;
+  if (n.status === "enviat") return `<span style="color:var(--ok)">Desat a Notion ✓</span> <a href="${esc(n.url)}" target="_blank" rel="noopener">Obre la pàgina</a>`;
+  return "";
+}
+function renderNotion() {
+  const notion = state.job?.notion || {};
+  const ready = !!(state.notionConnected && state.settings?.notion_parent);
+  const t = notion.transcripcio;
+  $("#notion-state").innerHTML = ready ? notionHtml(t) : '<span class="muted">Connecta primer el compte de Notion i tria la pàgina de destinació a Configuració › Notion.</span>';
+  $("#btn-notion").disabled = !ready || t?.status === "enviant";
+  $("#btn-notion").textContent = t?.status === "enviat" ? "Torna a enviar a Notion" : "Envia a Notion";
+  const s = notion[state.mode];
+  $("#btn-snotion").disabled = !ready || s?.status === "enviant";
+  $("#btn-snotion").title = ready ? "Desa aquest text com a pàgina nova a Notion" : "Configura primer la connexió amb Notion";
+  $("#snotion-state").hidden = !s || $("#btn-snotion").hidden;
+  $("#snotion-state").innerHTML = notionHtml(s);
+}
+async function sendNotion(source) {
+  if (source === "transcripcio" && state.dirty.size && confirm("Hi ha correccions sense desar. Vols desar-les abans d'enviar?")) await saveSegments();
+  try {
+    await api(`/api/jobs/${state.currentId}/notion?source=${encodeURIComponent(source)}`, { method: "POST" });
+    state.job = (await api(`/api/jobs/${state.currentId}`)).job;
+    renderNotion();
+    loadJobs();
+  } catch (err) {
+    toast(err.message);
+  }
+}
+$("#btn-notion").addEventListener("click", () => sendNotion("transcripcio"));
+$("#btn-snotion").addEventListener("click", () => sendNotion(state.mode));
+
 // --- Configuració ------------------------------------------------------------------------------
 
-const SETTING_KEYS = ["asr_model", "device", "compute_type", "cpu_threads", "beam_size", "vad", "llm_base_url", "llm_model", "llm_api_key", "llm_chunk_chars"];
+const SETTING_KEYS = ["asr_model", "device", "compute_type", "cpu_threads", "beam_size", "vad", "low_resources", "llm_base_url", "llm_model", "llm_api_key", "llm_chunk_chars", "notion_auto"];
 
 function fillSettings() {
   $("#s-asr_model").innerHTML = Object.entries(state.asrModels).map(([k, v]) => `<option value="${esc(k)}">${esc(v)}</option>`).join("");
@@ -532,6 +586,8 @@ function fillSettings() {
 $("#btn-settings").addEventListener("click", () => {
   fillSettings();
   $("#llm-check").textContent = "";
+  $("#notion-check").textContent = "";
+  renderNotionSettings();
   $("#dlg-settings").showModal();
 });
 $("#btn-settings-save").addEventListener("click", async e => {
@@ -545,6 +601,7 @@ $("#btn-settings-save").addEventListener("click", async e => {
     state.settings = (await api("/api/settings", jsonOpts("PUT", changes))).settings;
     $("#dlg-settings").close();
     toast("Configuració desada");
+    renderNotion();
   } catch (err) {
     toast("Error: " + err.message);
   }
@@ -563,6 +620,132 @@ $("#btn-llm-check").addEventListener("click", async () => {
     : `<span style="color:var(--ok)">Connectat</span>, però el model «${esc(model)}» no hi és. Disponibles: ${r.models.map(esc).join(", ")}`;
 });
 
+function renderNotionDest() {
+  const s = state.settings;
+  $("#notion-dest").innerHTML = s.notion_parent
+    ? `Es crearà una pàgina nova per a cada transcripció dins de: <b>${esc(s.notion_parent_title || s.notion_parent)}</b>`
+    : '<span class="error">Encara no has triat on es desaran. Navega fins a la pàgina i prem «Desa-les aquí».</span>';
+}
+function renderNotionSettings() {
+  $("#notion-off").hidden = state.notionConnected;
+  $("#notion-on").hidden = !state.notionConnected;
+  renderNotionDest();
+  // En obrir, el navegador de pàgines comença a la destinació actual
+  if (state.notionConnected) {
+    if (state.settings.notion_parent) browseNotion(state.settings.notion_parent);
+    else searchNotion();
+  }
+}
+async function refreshNotionStatus() {
+  const s = await api("/api/settings");
+  state.settings = s.settings;
+  state.notionConnected = s.notion_connected;
+  renderNotionSettings();
+  renderNotion();
+}
+$("#btn-notion-login").addEventListener("click", () => {
+  window.open("/api/notion/login", "notion-login", "width=520,height=720");
+});
+// La pestanya d'inici de sessió avisa quan acaba
+window.addEventListener("message", e => {
+  if (e.origin === location.origin && e.data && "notion" in e.data) refreshNotionStatus();
+});
+// Per si el navegador no deixa comunicar les finestres
+window.addEventListener("focus", () => { if ($("#dlg-settings").open && !state.notionConnected) refreshNotionStatus(); });
+$("#btn-notion-logout").addEventListener("click", async () => {
+  if (!confirm("Vols desconnectar el compte de Notion?")) return;
+  await api("/api/notion/logout", { method: "POST" });
+  refreshNotionStatus();
+});
+async function chooseNotionPage(id, title) {
+  // Triar una destinació activa també el desat automàtic (es pot desmarcar)
+  state.settings = (await api("/api/settings", jsonOpts("PUT", { notion_parent: id, notion_parent_title: title, notion_auto: true }))).settings;
+  $("#s-notion_auto").checked = true;
+  renderNotionDest();
+  renderNotion();
+  if (state.notionPage?.id === id) renderNotionPage(state.notionPage);
+  toast(`Les transcripcions es desaran a «${title}»`);
+}
+
+// Navegador de pàgines: «Inici» mostra cerca o pàgines recents; dins d'una pàgina, les subpàgines
+let notionReq = 0;
+function notionLoading(msg) {
+  $("#notion-results").innerHTML = `<li class="muted">${msg}</li>`;
+}
+function renderNotionCrumbs(page) {
+  const parts = ['<a href="#" data-home>Inici</a>'];
+  for (const a of page?.ancestors || []) parts.push(`<a href="#" data-id="${esc(a.id)}">${esc(a.title)}</a>`);
+  if (page) parts.push(`<b>${esc(page.title)}</b>`);
+  $("#notion-crumbs").innerHTML = parts.join(' <span class="muted">›</span> ');
+}
+function renderNotionPage(page) {
+  renderNotionCrumbs(page);
+  const chosen = state.settings.notion_parent === page.id;
+  $("#notion-here").hidden = false;
+  $("#btn-notion-here").disabled = chosen;
+  $("#btn-notion-here").textContent = chosen ? "✓ Es desen aquí" : `Desa-les aquí («${page.title}»)`;
+  $("#notion-results").innerHTML = page.children.length
+    ? page.children.map(c => `<li data-id="${esc(c.id)}" data-title="${esc(c.title)}">📄 ${esc(c.title)} <span class="muted">›</span></li>`).join("")
+    : '<li class="muted">Aquesta pàgina no té subpàgines.</li>';
+}
+async function browseNotion(id) {
+  const req = ++notionReq;
+  $("#notion-here").hidden = true;
+  notionLoading("Obrint la pàgina...");
+  try {
+    const page = await api(`/api/notion/browse?id=${encodeURIComponent(id)}`);
+    if (req !== notionReq) return;   // l'usuari ja ha anat a una altra pàgina
+    state.notionPage = page;
+    renderNotionPage(page);
+  } catch (err) {
+    if (req === notionReq) $("#notion-results").innerHTML = `<li class="error">${esc(err.message)}</li>`;
+  }
+}
+async function searchNotion() {
+  const q = $("#notion-q").value.trim();
+  const m = q.replace(/[?#].*$/, "").match(/([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})$/i);
+  if (m) {
+    $("#notion-q").value = "";
+    return browseNotion(m[1]);
+  }
+  const req = ++notionReq;
+  state.notionPage = null;
+  renderNotionCrumbs(null);
+  $("#notion-here").hidden = true;
+  notionLoading(q ? "Cercant..." : "Carregant les pàgines recents...");
+  try {
+    const pages = await api(`/api/notion/pages?q=${encodeURIComponent(q)}`);
+    if (req !== notionReq) return;
+    $("#notion-results").innerHTML = pages.length
+      ? `<li class="muted small hint-li">${q ? "Resultats" : "Pàgines recents"} · fes clic per entrar-hi</li>` +
+        pages.map(p => `<li data-id="${esc(p.id)}" data-title="${esc(p.title)}">📄 ${esc(p.title)}${p.path ? ` <span class="muted small">· ${esc(p.path)}</span>` : ""} <span class="muted">›</span></li>`).join("")
+      : '<li class="muted">No s\'ha trobat cap pàgina. Comprova que hi has donat accés en connectar el compte.</li>';
+  } catch (err) {
+    if (req === notionReq) $("#notion-results").innerHTML = `<li class="error">${esc(err.message)}</li>`;
+  }
+}
+$("#btn-notion-search").addEventListener("click", searchNotion);
+$("#notion-q").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); searchNotion(); } });
+$("#notion-results").addEventListener("click", e => {
+  const li = e.target.closest("li[data-id]");
+  if (li) browseNotion(li.dataset.id);
+});
+$("#notion-crumbs").addEventListener("click", e => {
+  const a = e.target.closest("a");
+  if (!a) return;
+  e.preventDefault();
+  if (a.hasAttribute("data-home")) { $("#notion-q").value = ""; searchNotion(); } else browseNotion(a.dataset.id);
+});
+$("#btn-notion-here").addEventListener("click", () => {
+  if (state.notionPage) chooseNotionPage(state.notionPage.id, state.notionPage.title);
+});
+$("#btn-notion-check").addEventListener("click", async () => {
+  const out = $("#notion-check");
+  out.textContent = "Comprovant...";
+  const r = await api("/api/notion/check");
+  out.innerHTML = r.ok ? `<span style="color:var(--ok)">${esc(r.message)}</span>` : `<span class="error">${esc(r.error)}</span>`;
+});
+
 // --- Inici --------------------------------------------------------------------------------------
 
 (async function init() {
@@ -570,5 +753,6 @@ $("#btn-llm-check").addEventListener("click", async () => {
   state.settings = s.settings;
   state.asrModels = s.asr_models;
   state.modes = s.modes;
+  state.notionConnected = s.notion_connected;
   await loadJobs();
 })();

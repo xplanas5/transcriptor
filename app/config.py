@@ -31,6 +31,8 @@ DEFAULTS = {
     "device": "auto",          # auto | cpu | cuda
     "compute_type": "auto",    # auto | int8 | float16 | int8_float16 | float32
     "cpu_threads": 0,          # 0 = automàtic
+    # Mode lleuger: meitat de nuclis, prioritat baixa i model fora de la memòria en acabar
+    "low_resources": True,
     "beam_size": 5,
     "vad": True,
     # Qualsevol servidor compatible amb l'API d'OpenAI (Ollama, LM Studio, vLLM...)
@@ -39,6 +41,10 @@ DEFAULTS = {
     "llm_api_key": "",
     "llm_chunk_chars": 8000,
     "llm_temperature": 0.2,
+    # Notion (via MCP): pàgina on es desen les transcripcions. Els tokens van a dades/notion.json
+    "notion_parent": "",
+    "notion_parent_title": "",
+    "notion_auto": False,
 }
 
 _lock = threading.Lock()

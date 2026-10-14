@@ -70,6 +70,8 @@
           <div class="progress-row">
             <div id="progress-msg">En cua</div>
             <div class="progress-actions">
+              <button class="btn small" id="btn-pause">Pausa</button>
+              <button class="btn small primary" id="btn-resume" hidden>Continua</button>
               <button class="btn small" id="btn-cancel">Cancel·la</button>
               <button class="btn small" id="btn-retry" hidden>Torna-ho a provar</button>
             </div>
@@ -118,9 +120,11 @@
               <button class="btn small" data-sexport="docx" hidden>Word</button>
               <button class="btn small" data-sexport="md" hidden>Markdown</button>
               <button class="btn small" id="btn-copy" hidden>Copia</button>
+              <button class="btn small" id="btn-snotion" hidden>Notion</button>
             </div>
             <div id="structure-progress" class="progress" hidden><div></div></div>
             <div id="structure-error" class="error small" hidden></div>
+            <div id="snotion-state" class="small" hidden></div>
             <article id="structure-view" class="doc card" hidden></article>
             <textarea id="structure-edit" class="doc-edit" hidden></textarea>
           </div>
@@ -137,6 +141,14 @@
                 <button class="export" data-export="srt"><b>Subtítols</b><span>.srt</span></button>
                 <button class="export" data-export="vtt"><b>Subtítols web</b><span>.vtt</span></button>
                 <button class="export" data-export="json"><b>Dades</b><span>.json (amb temps per paraula)</span></button>
+              </div>
+            </div>
+            <div class="card">
+              <h3>Notion</h3>
+              <p class="muted small">Desa la transcripció com a pàgina nova a la carpeta de Notion configurada.</p>
+              <div class="toolbar">
+                <button class="btn" id="btn-notion">Envia a Notion</button>
+                <span id="notion-state" class="small"></span>
               </div>
             </div>
             <p class="muted small">Els textos estructurats s'exporten des de la pestanya «Text estructurat».</p>
@@ -164,6 +176,8 @@
         <div class="field"><label for="s-beam_size">Amplada de feix (1 = ràpid, 5 = precís)</label><input id="s-beam_size" type="number" min="1" max="10"></div>
       </div>
       <label class="check"><input type="checkbox" id="s-vad"> Filtra els silencis (VAD) — recomanat</label>
+      <label class="check"><input type="checkbox" id="s-low_resources"> Mode lleuger: deixa l'ordinador usable mentre transcriu (més lent)</label>
+      <p class="muted small">Fa servir la meitat dels nuclis amb prioritat baixa i allibera la memòria del model en acabar cada cua de treballs.</p>
 
       <h3>Model de llenguatge per estructurar el text</h3>
       <p class="muted small">Qualsevol servidor compatible amb l'API d'OpenAI. Per defecte, <a href="https://ollama.com" target="_blank" rel="noopener">Ollama</a> amb Salamandra 7B Instruct (BSC). Instal·la Ollama i executa: <code>ollama pull hf.co/mradermacher/salamandra-7b-instruct-2606-GGUF:Q4_K_M</code></p>
@@ -176,6 +190,41 @@
       <div class="toolbar">
         <button type="button" class="btn small" id="btn-llm-check">Comprova la connexió</button>
         <span id="llm-check" class="small"></span>
+      </div>
+
+      <h3>Notion</h3>
+      <p class="muted small">Desa les transcripcions com a pàgines noves dins d'una pàgina de Notion (que fa de carpeta).
+        La connexió es fa amb el servidor MCP oficial de Notion: només s'hi envia el text, mai l'àudio.</p>
+      <div id="notion-off" class="toolbar">
+        <button type="button" class="btn primary small" id="btn-notion-login">Connecta amb Notion</button>
+        <span class="muted small">S'obrirà Notion perquè hi iniciïs sessió i triïs a quines pàgines dones accés.</span>
+      </div>
+      <div id="notion-on" hidden>
+        <div class="toolbar">
+          <span class="small" style="color:var(--ok)">Compte de Notion connectat ✓</span>
+          <span class="spacer"></span>
+          <button type="button" class="btn small" id="btn-notion-logout">Desconnecta</button>
+        </div>
+        <div class="field">
+          <label for="notion-q">Pàgina de destinació</label>
+          <div id="notion-dest" class="small"></div>
+          <div class="toolbar">
+            <input id="notion-q" type="search" placeholder="Cerca una pàgina, enganxa'n l'enllaç o deixa-ho buit per veure les recents">
+            <button type="button" class="btn small" id="btn-notion-search">Cerca</button>
+          </div>
+          <div class="notion-browser">
+            <div id="notion-crumbs" class="notion-crumbs small"></div>
+            <div id="notion-here" class="notion-here" hidden>
+              <button type="button" class="btn primary small" id="btn-notion-here">Desa-les aquí</button>
+            </div>
+            <ul id="notion-results" class="notion-results"></ul>
+          </div>
+        </div>
+        <label class="check"><input type="checkbox" id="s-notion_auto"> Desa automàticament cada transcripció a Notion en acabar</label>
+        <div class="toolbar">
+          <button type="button" class="btn small" id="btn-notion-check">Comprova la connexió</button>
+          <span id="notion-check" class="small"></span>
+        </div>
       </div>
       <div class="dialog-actions">
         <button class="btn" value="cancel" formnovalidate>Tanca</button>

@@ -107,6 +107,7 @@ kbd { border: 1px solid var(--border); }
 .dot.completat { background: var(--ok); }
 .dot.processant { background: var(--accent); animation: pulse 1.2s infinite; }
 .dot.error { background: var(--danger); }
+.dot.pausat { background: var(--accent); }
 @keyframes pulse { 50% { opacity: .3; } }
 
 /* Targetes i formularis */
@@ -196,6 +197,15 @@ mark { background: #ffe066; color: #000; border-radius: 2px; }
 
 /* Diàleg */
 dialog { border: 1px solid var(--border); border-radius: 14px; padding: 24px 28px; width: min(640px, 94vw); background: var(--surface); color: var(--text); box-shadow: 0 20px 60px rgba(0,0,0,.25); }
+.notion-browser { border: 1px solid var(--border); border-radius: 10px; padding: 8px; margin-top: 8px; }
+.notion-crumbs { padding: 2px 6px 6px; }
+.notion-crumbs a { color: inherit; }
+.notion-here { padding: 0 6px 6px; }
+.notion-results { list-style: none; margin: 0; padding: 0; max-height: 240px; overflow-y: auto; }
+.notion-results li.hint-li { cursor: default; background: none; }
+.notion-results li { padding: 6px 10px; border-radius: 8px; cursor: pointer; font-size: .9rem; }
+.notion-results li:hover { background: var(--border); }
+#notion-q { flex: 1; }
 dialog::backdrop { background: rgba(0,0,0,.35); }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 

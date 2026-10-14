@@ -1,15 +1,16 @@
 """Servidor web de l'aplicació de transcripció."""
 import re
 from contextlib import asynccontextmanager
-from datetime import datetime
 from urllib.parse import quote
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, Response
+from html import escape
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import export, jobs, structure
+from . import export, jobs, notion, structure
 from .config import ASR_MODELS, LOGO_CRP, STATIC_DIR, load_settings, save_settings
 
 
@@ -40,7 +41,8 @@ def _transcript_or_409(job_id: str) -> dict:
 
 @app.get("/api/settings")
 def get_settings():
-    return {"settings": load_settings(), "asr_models": ASR_MODELS, "modes": structure.MODES}
+    return {"settings": load_settings(), "asr_models": ASR_MODELS, "modes": structure.MODES,
+            "notion_connected": notion.connected()}
 
 
 @app.put("/api/settings")
@@ -51,6 +53,65 @@ def put_settings(changes: dict):
 @app.get("/api/llm/check")
 def llm_check():
     return structure.check_llm(load_settings())
+
+
+# --- Connexió amb Notion (OAuth + MCP) ----------------------------------------------
+
+@app.get("/api/notion/check")
+def notion_check():
+    return notion.check(load_settings())
+
+
+@app.get("/api/notion/login")
+def notion_login(request: Request):
+    redirect_uri = str(request.url_for("notion_callback"))
+    try:
+        return RedirectResponse(notion.login_url(redirect_uri))
+    except notion.NotionError as e:
+        return _notion_page(False, str(e))
+
+
+@app.get("/api/notion/callback", name="notion_callback")
+def notion_callback(code: str = "", state: str = "", error: str = "", error_description: str = ""):
+    if error:
+        return _notion_page(False, error_description or "S'ha cancel·lat l'inici de sessió.")
+    try:
+        notion.finish_login(code, state)
+    except notion.NotionError as e:
+        return _notion_page(False, str(e))
+    return _notion_page(True, "Compte de Notion connectat. Ja pots tancar aquesta pestanya.")
+
+
+def _notion_page(ok: bool, msg: str) -> HTMLResponse:
+    # Avisa la finestra de l'aplicació i es tanca sola si pot
+    return HTMLResponse(f"""<!doctype html><meta charset="utf-8"><title>Notion</title>
+<body style="font-family:system-ui;padding:40px;text-align:center">
+<h2>{"✓" if ok else "✗"} {escape(msg)}</h2>
+<script>try {{ window.opener && window.opener.postMessage({{notion: {str(ok).lower()}}}, "*"); }} catch (e) {{}}
+{"setTimeout(() => window.close(), 1500);" if ok else ""}</script></body>""")
+
+
+@app.post("/api/notion/logout")
+def notion_logout():
+    notion.logout()
+    save_settings({"notion_parent": "", "notion_parent_title": "", "notion_auto": False})
+    return {"ok": True}
+
+
+@app.get("/api/notion/pages")
+def notion_pages(q: str = ""):
+    try:
+        return notion.search_pages(q)
+    except notion.NotionError as e:
+        raise HTTPException(502, str(e))
+
+
+@app.get("/api/notion/browse")
+def notion_browse(id: str):
+    try:
+        return notion.browse(id)
+    except notion.NotionError as e:
+        raise HTTPException(502, str(e))
 
 
 # --- Treballs ----------------------------------------------------------------
@@ -92,6 +153,22 @@ def delete_job(job_id: str):
 def cancel_job(job_id: str):
     _job_or_404(job_id)
     jobs.cancel_job(job_id)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/pause")
+def pause_job(job_id: str):
+    _job_or_404(job_id)
+    jobs.pause_job(job_id)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/resume")
+def resume_job(job_id: str):
+    job = _job_or_404(job_id)
+    if job["status"] != "pausat":
+        raise HTTPException(409, "Només es poden continuar transcripcions en pausa")
+    jobs.resume_job(job_id)
     return {"ok": True}
 
 
@@ -160,6 +237,23 @@ def put_structure(job_id: str, mode: str, body: StructureContent):
     return {"ok": True}
 
 
+# --- Notion ------------------------------------------------------------------------
+
+@app.post("/api/jobs/{job_id}/notion")
+def send_notion(job_id: str, source: str = "transcripcio"):
+    _job_or_404(job_id)
+    _transcript_or_409(job_id)
+    if source != "transcripcio" and source not in structure.MODES:
+        raise HTTPException(404, "Format desconegut")
+    if not notion.configured(load_settings()):
+        raise HTTPException(409, "Connecta primer el compte de Notion i tria la pàgina de destinació (Configuració › Notion).")
+    try:
+        jobs.send_to_notion(job_id, source)
+    except ValueError as e:
+        raise HTTPException(409, str(e))
+    return {"ok": True}
+
+
 # --- Exportació ----------------------------------------------------------------
 
 MEDIA = {
@@ -172,13 +266,7 @@ MEDIA = {
 }
 
 
-def _meta(job: dict, transcript: dict) -> list[str]:
-    created = datetime.fromtimestamp(job["created"]).strftime("%d/%m/%Y %H:%M")
-    return [
-        f"Fitxer: {job['filename']}",
-        f"Durada: {export.fmt_time(transcript['duration'])}  ·  Data: {created}",
-        f"Transcripció automàtica amb {transcript['model']} (projecte Aina, BSC)",
-    ]
+_meta = export.job_meta
 
 
 def _download(content, name: str, fmt: str) -> Response:
